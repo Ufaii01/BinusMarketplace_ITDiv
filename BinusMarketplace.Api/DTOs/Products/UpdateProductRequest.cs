@@ -10,7 +10,7 @@ public class UpdateProductRequest : IValidatableObject
 
     [Required(ErrorMessage = "Harga wajib diisi")]
     [Range(typeof(decimal), "1", "999999999999", ErrorMessage = "Harga harus lebih besar dari 0")]
-    public decimal? Price { get; set; }
+    public decimal Price { get; set; }
 
     [Required(ErrorMessage = "Deskripsi wajib diisi")]
     [MaxLength(2000, ErrorMessage = "Deskripsi maksimal 2000 karakter")]

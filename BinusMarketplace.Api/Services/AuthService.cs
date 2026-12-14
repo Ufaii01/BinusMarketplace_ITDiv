@@ -1,7 +1,6 @@
 ﻿using BinusMarketplace.Api.DTOs;
 using BinusMarketplace.Api.Models;
 using BinusMarketplace.Api.Repositories;
-using BinusMarketplace.Api.Utils;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -11,20 +10,20 @@ namespace BinusMarketplace.Api.Services
 {
     public class AuthService 
     {
-        private readonly UserRepository _userRepository;
-        private readonly IConfiguration _config;
+        private readonly UserRepository userRepository;
+        private readonly IConfiguration config;
 
         public AuthService(UserRepository userRepository, IConfiguration config)
         {
-            _userRepository = userRepository;
-            _config = config;
+            this.userRepository = userRepository;
+            this.config = config;
         }
 
         public async Task<ApiResponse<RegisterResponse>> Register(RegisterRequest req)
         {
             var username = req.Username.Trim();
 
-            var checkUsername = await _userRepository.FindByUsername(username);
+            var checkUsername = await userRepository.FindByUsername(username);
 
             if(checkUsername != null)
             {
@@ -37,7 +36,7 @@ namespace BinusMarketplace.Api.Services
 
             var hashedPassword = BCrypt.Net.BCrypt.HashPassword(req.Password);
 
-            var newUser = await _userRepository.Register(new User
+            var newUser = await userRepository.Register(new User
             {
                 Username = username,
                 PasswordHash = hashedPassword,
@@ -63,7 +62,7 @@ namespace BinusMarketplace.Api.Services
 
         public async Task<ApiResponse<LoginResponse>> Login(LoginRequest req)
         {
-            var user = await _userRepository.FindByUsername(req.Username.Trim());
+            var user = await userRepository.FindByUsername(req.Username.Trim());
 
             if(user == null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
             {
@@ -75,9 +74,9 @@ namespace BinusMarketplace.Api.Services
             }
 
             user.LastLoginAt = DateTime.UtcNow;
-            await _userRepository.Save();
+            await userRepository.Save();
 
-            var jwt = _config.GetSection("Jwt");
+            var jwt = config.GetSection("Jwt");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
             var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
             var expiresAt = DateTime.UtcNow.AddMinutes(int.Parse(jwt["DurationMinutes"] ?? "60"));
