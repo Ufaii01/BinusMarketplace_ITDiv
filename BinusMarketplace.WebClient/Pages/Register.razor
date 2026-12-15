@@ -1,0 +1,123 @@
+@page "/register"
+@layout AuthLayout
+@inject ApiClient Api
+@inject ToastService Toast
+@inject NavigationManager Nav
+
+<PageTitle>Register | Binus Marketplace</PageTitle>
+
+<div class="auth-card auth-card-wide">
+    <div class="auth-brand">
+        <span class="brand-logo">BM</span>
+        <span class="brand-name">Binus Marketplace</span>
+    </div>
+
+    <h1 class="auth-title">Register</h1>
+
+    <EditForm Model="model" OnValidSubmit="HandleRegister">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label for="username">Username</label>
+            <InputText id="username" class="form-input" @bind-Value="model.Username" autocomplete="username" />
+            <ValidationMessage For="() => model.Username" />
+            @if (!string.IsNullOrEmpty(usernameError))
+            {
+                <div class="validation-message">@usernameError</div>
+            }
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="firstName">First Name</label>
+                <InputText id="firstName" class="form-input" @bind-Value="model.FirstName" />
+                <ValidationMessage For="() => model.FirstName" />
+            </div>
+
+            <div class="form-group">
+                <label for="lastName">Last Name</label>
+                <InputText id="lastName" class="form-input" @bind-Value="model.LastName" />
+                <ValidationMessage For="() => model.LastName" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="phone">Phone Number</label>
+                <InputText id="phone" class="form-input" inputmode="numeric" @bind-Value="model.PhoneNumber" />
+                <ValidationMessage For="() => model.PhoneNumber" />
+            </div>
+
+            <div class="form-group">
+                <label for="birthDate">Birth of Date</label>
+                <InputDate id="birthDate" class="form-input" max="@today" @bind-Value="model.BirthDate" />
+                <ValidationMessage For="() => model.BirthDate" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="password">Password</label>
+                <InputText id="password" type="password" class="form-input" @bind-Value="model.Password" autocomplete="new-password" />
+                <ValidationMessage For="() => model.Password" />
+            </div>
+
+            <div class="form-group">
+                <label for="retypePassword">Re-type Password</label>
+                <InputText id="retypePassword" type="password" class="form-input" @bind-Value="model.RetypePassword" autocomplete="new-password" />
+                <ValidationMessage For="() => model.RetypePassword" />
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" disabled="@isLoading">
+            @(isLoading ? "Memproses..." : "Register")
+        </button>
+    </EditForm>
+
+    <p class="auth-switch">
+        Sudah punya akun? <a href="/login">Login</a>
+    </p>
+</div>
+
+@code {
+    private RegisterRequest model = new();
+    private bool isLoading;
+    private string? usernameError;
+    private readonly string today = DateTime.Today.ToString("yyyy-MM-dd");
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+        usernameError = null;
+
+        model.Username = model.Username.Trim();
+        model.FirstName = model.FirstName.Trim();
+        model.LastName = model.LastName.Trim();
+        model.PhoneNumber = model.PhoneNumber.Trim();
+
+        var result = await Api.PostJsonAsync<object>("api/v1/auth/register", model);
+
+        isLoading = false;
+
+        if (result.StatusCode == 201)
+        {
+            Toast.Success("Registrasi berhasil!");
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        if (result.StatusCode == 409)
+        {
+            usernameError = "Username telah digunakan, silakan pilih yang lain";
+            return;
+        }
+
+        if (result.StatusCode == 400 && result.Errors != null && result.Errors.Count > 0)
+        {
+            Toast.Error(result.Errors.First().Value.FirstOrDefault() ?? result.Message);
+            return;
+        }
+
+        Toast.Error(result.Message);
+    }
+}

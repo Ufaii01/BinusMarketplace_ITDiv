@@ -1,0 +1,74 @@
+@inherits LayoutComponentBase
+@inject TokenStorage TokenStorage
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@if (isReady)
+{
+    <header class="app-header">
+        <a href="/" class="brand">
+            <span class="brand-logo">BM</span>
+            <span class="brand-name">Binus Marketplace</span>
+        </a>
+
+        <div class="header-actions">
+            <div class="profile-menu">
+                <button type="button" class="avatar-button" @onclick="ToggleMenu" aria-label="Menu profil">
+                    <img src="@avatarUrl" alt="Foto profil" onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
+                </button>
+
+                @if (menuOpen)
+                {
+                    <div class="dropdown-backdrop" @onclick="CloseMenu"></div>
+                    <div class="dropdown">
+                        <a href="/profile" class="dropdown-item" @onclick="CloseMenu">Edit Profile</a>
+                        <button type="button" class="dropdown-item" @onclick="Logout">Logout</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </header>
+
+    <main class="app-main">
+        @Body
+    </main>
+}
+
+<ToastContainer />
+
+@code {
+    private bool isReady;
+    private bool menuOpen;
+    private string avatarUrl = "images/avatar-placeholder.svg";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await TokenStorage.IsLoggedIn())
+        {
+            await TokenStorage.Clear();
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        var user = await TokenStorage.GetUser();
+        avatarUrl = Api.GetImageUrl(user?.ProfilePhotoUrl) ?? "images/avatar-placeholder.svg";
+        isReady = true;
+    }
+
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+    }
+
+    private void CloseMenu()
+    {
+        menuOpen = false;
+    }
+
+    private async Task Logout()
+    {
+        menuOpen = false;
+        await TokenStorage.Clear();
+        Nav.NavigateTo("/login");
+    }
+}

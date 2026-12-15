@@ -247,7 +247,7 @@ namespace BinusMarketplace.Api.Services
 
             product.Name = req.Name.Trim();
             product.Description = req.Description.Trim();
-            product.Price = req.Price!.Value;
+            product.Price = req.Price;
             product.UpdatedAt = DateTime.UtcNow;
 
             var imagesToRemove = product.Images
