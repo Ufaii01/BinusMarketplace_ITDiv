@@ -1,0 +1,138 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<div class="notif">
+    <button type="button" class="notif-button" @onclick="Toggle" aria-label="Notifikasi">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path fill="#e0a526" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z" />
+        </svg>
+        @if (UnreadCount > 0)
+        {
+            <span class="notif-badge">@(UnreadCount > 99 ? "99+" : UnreadCount.ToString())</span>
+        }
+    </button>
+
+    @if (open)
+    {
+        <div class="dropdown-backdrop" @onclick="Close"></div>
+        <div class="notif-dropdown">
+            <div class="notif-header">Notifications</div>
+
+            @if (loading && notifications.Count == 0)
+            {
+                <div class="notif-empty">Memuat...</div>
+            }
+            else if (notifications.Count == 0)
+            {
+                <div class="notif-empty">Belum ada notifikasi</div>
+            }
+            else
+            {
+                <ul class="notif-list">
+                    @foreach (var item in notifications)
+                    {
+                        <li @key="item.Id">
+                            <button type="button" class="notif-item @(item.IsRead ? "" : "unread")" @onclick="() => OpenProduct(item)">
+                                <img class="notif-avatar"
+                                     src="@(Api.GetImageUrl(item.SenderAvatarUrl) ?? "images/avatar-placeholder.svg")"
+                                     alt=""
+                                     onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
+                                <div class="notif-content">
+                                    <div class="notif-top">
+                                        <span class="notif-name">@item.SenderName</span>
+                                        <span class="notif-time">@Formatter.RelativeTime(item.CreatedAt)</span>
+                                    </div>
+                                    <p class="notif-preview">@item.MessagePreview</p>
+                                </div>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const int RefreshMs = 30000;
+
+    private List<NotificationResponse> notifications = new();
+    private bool open;
+    private bool loading;
+    private bool markedAllRead;
+    private System.Threading.Timer? timer;
+
+    private int UnreadCount => notifications.Count(n => !n.IsRead);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+        timer = new System.Threading.Timer(_ => InvokeAsync(RefreshInBackground), null, RefreshMs, RefreshMs);
+    }
+
+    private async Task RefreshInBackground()
+    {
+        if (open)
+        {
+            return;
+        }
+
+        await Load();
+        StateHasChanged();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var result = await Api.GetAsync<List<NotificationResponse>>("api/v1/notifications");
+        if (result.StatusCode == 200 && result.Data != null)
+        {
+            notifications = result.Data;
+        }
+        loading = false;
+    }
+
+    private async Task Toggle()
+    {
+        if (open)
+        {
+            Close();
+            return;
+        }
+
+        open = true;
+        await Load();
+
+        if (UnreadCount > 0)
+        {
+            var result = await Api.PatchAsync<object>("api/v1/notifications/read-all");
+            markedAllRead = result.StatusCode == 200;
+        }
+    }
+
+    private void Close()
+    {
+        open = false;
+
+        if (markedAllRead)
+        {
+            foreach (var item in notifications)
+            {
+                item.IsRead = true;
+            }
+            markedAllRead = false;
+        }
+    }
+
+    private void OpenProduct(NotificationResponse item)
+    {
+        Close();
+        Nav.NavigateTo($"/products/{item.ProductId}");
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+}

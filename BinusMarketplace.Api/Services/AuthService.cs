@@ -8,7 +8,7 @@ using System.Text;
 
 namespace BinusMarketplace.Api.Services
 {
-    public class AuthService 
+    public class AuthService
     {
         private readonly UserRepository userRepository;
         private readonly IConfiguration config;
@@ -25,7 +25,7 @@ namespace BinusMarketplace.Api.Services
 
             var checkUsername = await userRepository.FindByUsername(username);
 
-            if(checkUsername != null)
+            if (checkUsername != null)
             {
                 return new ApiResponse<RegisterResponse>
                 {
@@ -64,8 +64,37 @@ namespace BinusMarketplace.Api.Services
         {
             var user = await userRepository.FindByUsername(req.Username.Trim());
 
-            if(user == null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+            if (user != null && user.LockoutUntil != null && user.LockoutUntil > DateTime.UtcNow)
             {
+                return new ApiResponse<LoginResponse>
+                {
+                    StatusCode = 429,
+                    Message = "Terlalu banyak percobaan, coba lagi nanti"
+                };
+            }
+
+            if (user == null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+            {
+                if (user != null)
+                {
+                    user.FailedLoginCount++;
+
+                    if (user.FailedLoginCount >= 5)
+                    {
+                        user.FailedLoginCount = 0;
+                        user.LockoutUntil = DateTime.UtcNow.AddMinutes(5);
+                        await userRepository.Save();
+
+                        return new ApiResponse<LoginResponse>
+                        {
+                            StatusCode = 429,
+                            Message = "Terlalu banyak percobaan, coba lagi nanti"
+                        };
+                    }
+
+                    await userRepository.Save();
+                }
+
                 return new ApiResponse<LoginResponse>
                 {
                     StatusCode = 401,
@@ -73,6 +102,8 @@ namespace BinusMarketplace.Api.Services
                 };
             }
 
+            user.FailedLoginCount = 0;
+            user.LockoutUntil = null;
             user.LastLoginAt = DateTime.UtcNow;
             await userRepository.Save();
 

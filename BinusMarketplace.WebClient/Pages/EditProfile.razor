@@ -1,0 +1,233 @@
+@page "/profile"
+@inject ApiClient Api
+@inject TokenStorage TokenStorage
+@inject ToastService Toast
+
+<PageTitle>Edit Profile | Binus Marketplace</PageTitle>
+
+<a href="/" class="back-link">← Kembali</a>
+<h1 class="page-title">Edit Profile</h1>
+
+@if (loading)
+{
+    <p class="page-status">Memuat profil...</p>
+}
+else if (profile == null)
+{
+    <div class="empty-state">
+        <p>Profil tidak dapat dimuat.</p>
+    </div>
+}
+else
+{
+    <div class="profile-layout">
+        <div class="form-card">
+            <h2 class="card-title">Profile</h2>
+
+            <EditForm Model="profileModel" OnValidSubmit="SaveProfile">
+                <DataAnnotationsValidator />
+
+                <div class="profile-photo">
+                    <img class="profile-photo-img" src="@PhotoPreview" alt="Foto profil" onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
+                    <div class="profile-photo-actions">
+                        <label class="btn btn-outline">
+                            <InputFile @key="photoInputKey" OnChange="OnPhotoSelected" accept="@ImageFileHelper.AcceptAttribute" class="file-input-hidden" />
+                            Ganti Foto
+                        </label>
+                        <p class="form-hint">JPG atau PNG, maksimal 2MB.</p>
+                    </div>
+                </div>
+                @if (photoError != null)
+                {
+                    <div class="validation-message form-group">@photoError</div>
+                }
+
+                <div class="form-group">
+                    <label>Username</label>
+                    <div class="form-static">@profile.Username</div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="firstName">First Name</label>
+                        <InputText id="firstName" class="form-input" @bind-Value="profileModel.FirstName" />
+                        <ValidationMessage For="() => profileModel.FirstName" />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lastName">Last Name</label>
+                        <InputText id="lastName" class="form-input" @bind-Value="profileModel.LastName" />
+                        <ValidationMessage For="() => profileModel.LastName" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="phone">Phone Number</label>
+                    <InputText id="phone" class="form-input" inputmode="numeric" @bind-Value="profileModel.PhoneNumber" />
+                    <ValidationMessage For="() => profileModel.PhoneNumber" />
+                </div>
+
+                <div class="form-group">
+                    <label for="address">Address</label>
+                    <InputTextArea id="address" class="form-input" rows="3" @bind-Value="profileModel.Address" />
+                    <ValidationMessage For="() => profileModel.Address" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@savingProfile">
+                        @(savingProfile ? "Menyimpan..." : "Save Profile")
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+
+        <div class="form-card">
+            <h2 class="card-title">Change Password</h2>
+
+            <EditForm Model="passwordModel" OnValidSubmit="SavePassword">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label for="currentPassword">Current Password</label>
+                    <InputText id="currentPassword" type="password" class="form-input" autocomplete="current-password" @bind-Value="passwordModel.CurrentPassword" />
+                    <ValidationMessage For="() => passwordModel.CurrentPassword" />
+                </div>
+
+                <div class="form-group">
+                    <label for="newPassword">New Password</label>
+                    <InputText id="newPassword" type="password" class="form-input" autocomplete="new-password" @bind-Value="passwordModel.NewPassword" />
+                    <ValidationMessage For="() => passwordModel.NewPassword" />
+                </div>
+
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm New Password</label>
+                    <InputText id="confirmPassword" type="password" class="form-input" autocomplete="new-password" @bind-Value="passwordModel.ConfirmNewPassword" />
+                    <ValidationMessage For="() => passwordModel.ConfirmNewPassword" />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@savingPassword">
+                        @(savingPassword ? "Menyimpan..." : "Change Password")
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private const long MaxPhotoBytes = 2 * 1024 * 1024;
+
+    private ProfileResponse? profile;
+    private ProfileFormModel profileModel = new();
+    private ChangePasswordModel passwordModel = new();
+    private SelectedImage? newPhoto;
+    private string? photoError;
+    private bool loading = true;
+    private bool savingProfile;
+    private bool savingPassword;
+    private int photoInputKey;
+
+    private string PhotoPreview => newPhoto?.PreviewUrl
+        ?? Api.GetImageUrl(profile?.ProfilePhotoUrl)
+        ?? "images/avatar-placeholder.svg";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<ProfileResponse>("api/v1/profile");
+
+        if (result.StatusCode == 200 && result.Data != null)
+        {
+            profile = result.Data;
+            FillForm(profile);
+        }
+        else if (result.StatusCode != 401)
+        {
+            Toast.Error(ApiClient.ErrorMessage(result));
+        }
+
+        loading = false;
+    }
+
+    private void FillForm(ProfileResponse data)
+    {
+        profileModel = new ProfileFormModel
+        {
+            FirstName = data.FirstName,
+            LastName = data.LastName,
+            PhoneNumber = data.PhoneNumber,
+            Address = data.Address ?? string.Empty
+        };
+    }
+
+    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    {
+        photoError = null;
+        var file = e.File;
+
+        if (!ImageFileHelper.IsAllowed(file))
+        {
+            photoError = "Foto profil hanya boleh JPG atau PNG";
+        }
+        else if (file.Size > MaxPhotoBytes)
+        {
+            photoError = "Ukuran foto profil maksimal 2MB";
+        }
+        else
+        {
+            newPhoto = await ImageFileHelper.ReadAsync(file, MaxPhotoBytes);
+        }
+
+        photoInputKey++;
+    }
+
+    private async Task SaveProfile()
+    {
+        savingProfile = true;
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(profileModel.FirstName.Trim()), "FirstName");
+        if (!string.IsNullOrWhiteSpace(profileModel.LastName))
+        {
+            form.Add(new StringContent(profileModel.LastName.Trim()), "LastName");
+        }
+        form.Add(new StringContent(profileModel.PhoneNumber.Trim()), "PhoneNumber");
+        form.Add(new StringContent(profileModel.Address.Trim()), "Address");
+        if (newPhoto != null)
+        {
+            form.Add(ImageFileHelper.ToContent(newPhoto), "Photo", newPhoto.FileName);
+        }
+
+        var uploadingPhoto = newPhoto != null;
+        var result = await Api.SendFormAsync<ProfileResponse>(HttpMethod.Put, "api/v1/profile", form);
+        savingProfile = false;
+
+        if (result.StatusCode == 200 && result.Data != null)
+        {
+            profile = result.Data;
+            FillForm(profile);
+            newPhoto = null;
+            await TokenStorage.UpdateProfilePhoto(profile.ProfilePhotoUrl);
+            Toast.Success("Profil berhasil disimpan");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result, uploadingPhoto));
+    }
+
+    private async Task SavePassword()
+    {
+        savingPassword = true;
+        var result = await Api.PutJsonAsync<object>("api/v1/profile/password", passwordModel);
+        savingPassword = false;
+
+        if (result.StatusCode == 200)
+        {
+            passwordModel = new ChangePasswordModel();
+            Toast.Success("Password berhasil diubah");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result));
+    }
+}

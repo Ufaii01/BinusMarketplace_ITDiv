@@ -1,0 +1,268 @@
+@page "/products/{Id:int}"
+@inject ApiClient Api
+@inject TokenStorage TokenStorage
+@inject ToastService Toast
+@inject NavigationManager Nav
+
+<PageTitle>@(product?.Name ?? "Detail Produk") | Binus Marketplace</PageTitle>
+
+@if (loading)
+{
+    <p class="page-status">Memuat produk...</p>
+}
+else if (product == null)
+{
+    <div class="empty-state">
+        <p>Produk tidak ditemukan.</p>
+        <a href="/" class="btn btn-outline">Kembali ke Home</a>
+    </div>
+}
+else
+{
+    <a href="/" class="back-link">← Kembali</a>
+
+    <div class="detail-layout">
+        <div class="gallery">
+            <div class="gallery-main">
+                <img src="@MainImageUrl" alt="@product.Name" onerror="this.onerror=null;this.src='images/product-placeholder.svg';" />
+                @if (product.IsSold)
+                {
+                    <span class="sold-badge sold-badge-lg">SOLD</span>
+                }
+            </div>
+
+            @if (product.Images.Count > 1)
+            {
+                <div class="gallery-thumbs">
+                    @for (var i = 0; i < product.Images.Count; i++)
+                    {
+                        var index = i;
+                        <button type="button" class="thumb @(index == selectedIndex ? "active" : "")" @onclick="() => selectedIndex = index">
+                            <img src="@ImageUrl(product.Images[index].Url)" alt="Foto @(index + 1)" onerror="this.onerror=null;this.src='images/product-placeholder.svg';" />
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="detail-info">
+            <h1 class="detail-name">@product.Name</h1>
+            <p class="detail-price">@Formatter.Rupiah(product.Price)</p>
+
+            @if (product.IsOwner)
+            {
+                <div class="owner-actions">
+                    <a href="/products/@product.Id/edit" class="btn btn-primary">Edit Product</a>
+                    @if (!product.IsSold)
+                    {
+                        <button type="button" class="btn btn-outline" @onclick="() => showSoldDialog = true">Mark as Sold</button>
+                    }
+                    <button type="button" class="btn btn-danger" @onclick="() => showDeleteDialog = true">Delete</button>
+                </div>
+            }
+            else if (product.Seller != null)
+            {
+                <div class="seller-card">
+                    <img class="seller-avatar"
+                         src="@(Api.GetImageUrl(product.Seller.AvatarUrl) ?? "images/avatar-placeholder.svg")"
+                         alt="@product.Seller.Name"
+                         onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
+                    <div>
+                        <p class="seller-name">@product.Seller.Name</p>
+                        <p class="seller-meta">@LastActiveText</p>
+                    </div>
+                </div>
+            }
+
+            <div class="detail-section">
+                <h2 class="detail-subtitle">Description</h2>
+                <p class="detail-description">@product.Description</p>
+            </div>
+        </div>
+    </div>
+
+    <section class="comments">
+        <h2 class="detail-subtitle">Comments (@comments.Count)</h2>
+
+        <EditForm Model="commentModel" OnValidSubmit="PostComment" class="comment-form">
+            <DataAnnotationsValidator />
+            <InputTextArea class="form-input comment-input" rows="3" maxlength="500" placeholder="Tulis komentar atau pertanyaan..." @bind-Value="commentModel.Text" />
+            <div class="comment-form-footer">
+                <ValidationMessage For="() => commentModel.Text" />
+                <button type="submit" class="btn btn-primary" disabled="@postingComment">
+                    @(postingComment ? "Mengirim..." : "Post")
+                </button>
+            </div>
+        </EditForm>
+
+        @if (comments.Count == 0)
+        {
+            <p class="page-status">Belum ada komentar.</p>
+        }
+        else
+        {
+            <ul class="comment-list">
+                @foreach (var comment in comments)
+                {
+                    <li class="comment-item" @key="comment.Id">
+                        <img class="comment-avatar"
+                             src="@(Api.GetImageUrl(comment.AvatarUrl) ?? "images/avatar-placeholder.svg")"
+                             alt=""
+                             onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
+                        <div class="comment-body">
+                            <div class="comment-top">
+                                <span class="comment-name">@comment.UserName</span>
+                                @if (comment.UserId == SellerId)
+                                {
+                                    <span class="seller-tag">Penjual</span>
+                                }
+                                <span class="comment-time">@Formatter.RelativeTime(comment.CreatedAt)</span>
+                            </div>
+                            <p class="comment-text">@comment.Text</p>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <ConfirmDialog Visible="showDeleteDialog"
+                   Title="Hapus produk?"
+                   Message="Produk ini akan dihapus permanen beserta foto dan komentarnya."
+                   ConfirmText="Hapus"
+                   Danger="true"
+                   Busy="processing"
+                   OnConfirm="DeleteProduct"
+                   OnCancel="() => showDeleteDialog = false" />
+
+    <ConfirmDialog Visible="showSoldDialog"
+                   Title="Tandai sebagai SOLD?"
+                   Message="Produk tidak akan tampil lagi di Marketplace untuk pembeli."
+                   ConfirmText="Mark as Sold"
+                   Busy="processing"
+                   OnConfirm="MarkAsSold"
+                   OnCancel="() => showSoldDialog = false" />
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private const string ProductPlaceholder = "images/product-placeholder.svg";
+
+    private ProductDetailResponse? product;
+    private List<CommentResponse> comments = new();
+    private CommentFormModel commentModel = new();
+    private bool loading = true;
+    private bool postingComment;
+    private bool showDeleteDialog;
+    private bool showSoldDialog;
+    private bool processing;
+    private int selectedIndex;
+    private int? currentUserId;
+    private int loadedId;
+
+    private int? SellerId => product == null ? null : product.IsOwner ? currentUserId : product.Seller?.Id;
+
+    private string MainImageUrl => product == null || product.Images.Count == 0
+        ? ProductPlaceholder
+        : ImageUrl(product.Images[Math.Min(selectedIndex, product.Images.Count - 1)].Url);
+
+    private string LastActiveText => product?.Seller?.LastLoginAt is DateTime lastLogin
+        ? $"Terakhir aktif {Formatter.RelativeTime(lastLogin)}"
+        : "Belum pernah aktif";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId == Id && product != null)
+        {
+            return;
+        }
+
+        loadedId = Id;
+        loading = true;
+        selectedIndex = 0;
+        currentUserId = (await TokenStorage.GetUser())?.UserId;
+
+        await LoadProduct();
+        if (product != null)
+        {
+            await LoadComments();
+        }
+
+        loading = false;
+    }
+
+    private string ImageUrl(string? path)
+    {
+        return Api.GetImageUrl(path) ?? ProductPlaceholder;
+    }
+
+    private async Task LoadProduct()
+    {
+        var result = await Api.GetAsync<ProductDetailResponse>($"api/v1/products/{Id}");
+        product = result.StatusCode == 200 ? result.Data : null;
+
+        if (product == null && result.StatusCode != 404 && result.StatusCode != 401)
+        {
+            Toast.Error(ApiClient.ErrorMessage(result));
+        }
+    }
+
+    private async Task LoadComments()
+    {
+        var result = await Api.GetAsync<List<CommentResponse>>($"api/v1/products/{Id}/comments");
+        comments = result.StatusCode == 200 && result.Data != null ? result.Data : new List<CommentResponse>();
+    }
+
+    private async Task PostComment()
+    {
+        postingComment = true;
+        var result = await Api.PostJsonAsync<CommentResponse>($"api/v1/products/{Id}/comments", new { text = commentModel.Text.Trim() });
+        postingComment = false;
+
+        if (result.StatusCode == 201)
+        {
+            commentModel = new CommentFormModel();
+            await LoadComments();
+            Toast.Success("Komentar terkirim");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result));
+    }
+
+    private async Task DeleteProduct()
+    {
+        processing = true;
+        var result = await Api.DeleteAsync<object>($"api/v1/products/{Id}");
+        processing = false;
+        showDeleteDialog = false;
+
+        if (result.StatusCode == 200)
+        {
+            Toast.Success("Produk berhasil dihapus");
+            Nav.NavigateTo("/");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result));
+    }
+
+    private async Task MarkAsSold()
+    {
+        processing = true;
+        var result = await Api.PatchAsync<object>($"api/v1/products/{Id}/sold");
+        processing = false;
+        showSoldDialog = false;
+
+        if (result.StatusCode == 200)
+        {
+            Toast.Success("Produk ditandai sebagai SOLD");
+            await LoadProduct();
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result));
+    }
+}

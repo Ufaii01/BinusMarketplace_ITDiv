@@ -1,0 +1,35 @@
+@if (TotalPages >= 1)
+{
+    <nav class="pagination" aria-label="Paginasi">
+        <button type="button" class="page-btn" disabled="@(CurrentPage <= 1)" @onclick="() => Go(CurrentPage - 1)">« Prev</button>
+
+        @for (var i = 1; i <= TotalPages; i++)
+        {
+            var pageNumber = i;
+            <button type="button" class="page-btn @(pageNumber == CurrentPage ? "active" : "")" @onclick="() => Go(pageNumber)">@pageNumber</button>
+        }
+
+        <button type="button" class="page-btn" disabled="@(CurrentPage >= TotalPages)" @onclick="() => Go(CurrentPage + 1)">Next »</button>
+    </nav>
+}
+
+@code {
+    [Parameter]
+    public int CurrentPage { get; set; }
+
+    [Parameter]
+    public int TotalPages { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnPageChange { get; set; }
+
+    private async Task Go(int page)
+    {
+        if (page < 1 || page > TotalPages || page == CurrentPage)
+        {
+            return;
+        }
+
+        await OnPageChange.InvokeAsync(page);
+    }
+}

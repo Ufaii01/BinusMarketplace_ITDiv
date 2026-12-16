@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject TokenStorage TokenStorage
 @inject ApiClient Api
 @inject NavigationManager Nav
@@ -12,6 +13,8 @@
         </a>
 
         <div class="header-actions">
+            <NotificationBell />
+
             <div class="profile-menu">
                 <button type="button" class="avatar-button" @onclick="ToggleMenu" aria-label="Menu profil">
                     <img src="@avatarUrl" alt="Foto profil" onerror="this.onerror=null;this.src='images/avatar-placeholder.svg';" />
@@ -37,12 +40,16 @@
 <ToastContainer />
 
 @code {
+    private const string AvatarPlaceholder = "images/avatar-placeholder.svg";
+
     private bool isReady;
     private bool menuOpen;
-    private string avatarUrl = "images/avatar-placeholder.svg";
+    private string avatarUrl = AvatarPlaceholder;
 
     protected override async Task OnInitializedAsync()
     {
+        TokenStorage.OnUserChanged += HandleUserChanged;
+
         if (!await TokenStorage.IsLoggedIn())
         {
             await TokenStorage.Clear();
@@ -50,9 +57,23 @@
             return;
         }
 
-        var user = await TokenStorage.GetUser();
-        avatarUrl = Api.GetImageUrl(user?.ProfilePhotoUrl) ?? "images/avatar-placeholder.svg";
+        await LoadAvatar();
         isReady = true;
+    }
+
+    private async Task LoadAvatar()
+    {
+        var user = await TokenStorage.GetUser();
+        avatarUrl = Api.GetImageUrl(user?.ProfilePhotoUrl) ?? AvatarPlaceholder;
+    }
+
+    private void HandleUserChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAvatar();
+            StateHasChanged();
+        });
     }
 
     private void ToggleMenu()
@@ -70,5 +91,10 @@
         menuOpen = false;
         await TokenStorage.Clear();
         Nav.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        TokenStorage.OnUserChanged -= HandleUserChanged;
     }
 }

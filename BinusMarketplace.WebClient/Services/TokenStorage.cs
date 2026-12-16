@@ -11,6 +11,8 @@ public class TokenStorage
 
     private readonly IJSRuntime js;
 
+    public event Action? OnUserChanged;
+
     public TokenStorage(IJSRuntime js)
     {
         this.js = js;
@@ -20,6 +22,7 @@ public class TokenStorage
     {
         await js.InvokeVoidAsync("localStorage.setItem", TokenKey, login.Token);
         await js.InvokeVoidAsync("localStorage.setItem", UserKey, JsonSerializer.Serialize(login));
+        OnUserChanged?.Invoke();
     }
 
     public async Task<string?> GetToken()
@@ -55,6 +58,7 @@ public class TokenStorage
 
         user.ProfilePhotoUrl = photoUrl;
         await js.InvokeVoidAsync("localStorage.setItem", UserKey, JsonSerializer.Serialize(user));
+        OnUserChanged?.Invoke();
     }
 
     public async Task<bool> IsLoggedIn()
@@ -71,5 +75,6 @@ public class TokenStorage
     {
         await js.InvokeVoidAsync("localStorage.removeItem", TokenKey);
         await js.InvokeVoidAsync("localStorage.removeItem", UserKey);
+        OnUserChanged?.Invoke();
     }
 }

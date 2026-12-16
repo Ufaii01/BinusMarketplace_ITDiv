@@ -1,7 +1,115 @@
-﻿@page "/"
+@page "/"
+@inject ApiClient Api
+@inject ToastService Toast
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Home | Binus Marketplace</PageTitle>
 
-<h1>Hello, world!</h1>
+<section class="section">
+    <div class="section-header">
+        <h2 class="section-title">My Listings</h2>
+        <a href="/products/create" class="btn btn-primary">+ Create Listing</a>
+    </div>
 
-Welcome to your new app.
+    <form class="search-form" @onsubmit="SearchMine">
+        <input type="search" class="search-input" placeholder="Search in My Listings..." @bind="mineSearch" @bind:event="oninput" />
+    </form>
+
+    <ProductGrid Items="mine?.Items" Loading="mineLoading" EmptyText="Kamu belum punya produk. Klik + Create Listing untuk mulai berjualan." />
+    <Pagination CurrentPage="minePage" TotalPages="mine?.TotalPages ?? 0" OnPageChange="ChangeMinePage" />
+</section>
+
+<section class="section">
+    <div class="section-header">
+        <h2 class="section-title">Marketplace</h2>
+    </div>
+
+    <form class="search-form" @onsubmit="SearchMarket">
+        <input type="search" class="search-input" placeholder="Search items in Marketplace..." @bind="marketSearch" @bind:event="oninput" />
+    </form>
+
+    <ProductGrid Items="market?.Items" Loading="marketLoading" EmptyText="Belum ada produk yang cocok." />
+    <Pagination CurrentPage="marketPage" TotalPages="market?.TotalPages ?? 0" OnPageChange="ChangeMarketPage" />
+</section>
+
+@code {
+    private PagedResult<ProductCardResponse>? mine;
+    private PagedResult<ProductCardResponse>? market;
+
+    private string mineSearch = string.Empty;
+    private string marketSearch = string.Empty;
+    private string mineAppliedSearch = string.Empty;
+    private string marketAppliedSearch = string.Empty;
+
+    private int minePage = 1;
+    private int marketPage = 1;
+
+    private bool mineLoading;
+    private bool marketLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadMine(), LoadMarket());
+    }
+
+    private async Task LoadMine()
+    {
+        mineLoading = true;
+        var url = $"api/v1/products/mine?page={minePage}&search={Uri.EscapeDataString(mineAppliedSearch)}";
+        var result = await Api.GetAsync<PagedResult<ProductCardResponse>>(url);
+
+        if (result.StatusCode == 200)
+        {
+            mine = result.Data;
+        }
+        else if (result.StatusCode != 401)
+        {
+            Toast.Error(ApiClient.ErrorMessage(result));
+        }
+
+        mineLoading = false;
+    }
+
+    private async Task LoadMarket()
+    {
+        marketLoading = true;
+        var url = $"api/v1/products?page={marketPage}&search={Uri.EscapeDataString(marketAppliedSearch)}";
+        var result = await Api.GetAsync<PagedResult<ProductCardResponse>>(url);
+
+        if (result.StatusCode == 200)
+        {
+            market = result.Data;
+        }
+        else if (result.StatusCode != 401)
+        {
+            Toast.Error(ApiClient.ErrorMessage(result));
+        }
+
+        marketLoading = false;
+    }
+
+    private async Task SearchMine()
+    {
+        mineAppliedSearch = mineSearch.Trim();
+        minePage = 1;
+        await LoadMine();
+    }
+
+    private async Task SearchMarket()
+    {
+        marketAppliedSearch = marketSearch.Trim();
+        marketPage = 1;
+        await LoadMarket();
+    }
+
+    private async Task ChangeMinePage(int page)
+    {
+        minePage = page;
+        await LoadMine();
+    }
+
+    private async Task ChangeMarketPage(int page)
+    {
+        marketPage = page;
+        await LoadMarket();
+    }
+}

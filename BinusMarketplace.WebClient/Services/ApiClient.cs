@@ -126,6 +126,27 @@ public class ApiClient
         return result;
     }
 
+    public static string ErrorMessage<T>(ApiResponse<T> result, bool isUpload = false)
+    {
+        if (isUpload && (result.StatusCode == 0 || result.StatusCode == 503 || result.StatusCode == 504))
+        {
+            return "Koneksi terputus saat mengunggah, silakan coba lagi";
+        }
+
+        if (result.Errors != null && result.Errors.Count > 0)
+        {
+            var first = result.Errors.Values.SelectMany(v => v).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(first))
+            {
+                return first;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(result.Message)
+            ? "Terjadi kesalahan, silakan coba lagi"
+            : result.Message;
+    }
+
     private static string DefaultMessage(int statusCode)
     {
         return statusCode switch

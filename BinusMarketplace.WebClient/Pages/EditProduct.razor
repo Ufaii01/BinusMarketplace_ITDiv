@@ -1,0 +1,236 @@
+@page "/products/{Id:int}/edit"
+@using System.Globalization
+@inject ApiClient Api
+@inject ToastService Toast
+@inject NavigationManager Nav
+
+<PageTitle>Edit Product | Binus Marketplace</PageTitle>
+
+@if (loading)
+{
+    <p class="page-status">Memuat produk...</p>
+}
+else if (notFound || editContext == null)
+{
+    <div class="empty-state">
+        <p>Produk tidak ditemukan.</p>
+        <a href="/" class="btn btn-outline">Kembali ke Home</a>
+    </div>
+}
+else
+{
+    <a href="/products/@Id" class="back-link">← Kembali ke produk</a>
+
+    <div class="form-card">
+        <h1 class="page-title">Edit Product</h1>
+
+        <EditForm EditContext="editContext" OnSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label>Manage Photos</label>
+                <div class="photo-grid">
+                    @foreach (var image in existingImages)
+                    {
+                        <div class="photo-tile" @key="image.Id">
+                            <img src="@(Api.GetImageUrl(image.Url) ?? "images/product-placeholder.svg")" alt="Foto produk" onerror="this.onerror=null;this.src='images/product-placeholder.svg';" />
+                            <button type="button" class="photo-remove" @onclick="() => RemoveExisting(image)" aria-label="Hapus foto">✕</button>
+                        </div>
+                    }
+
+                    @foreach (var image in newImages)
+                    {
+                        <div class="photo-tile" @key="image.Id">
+                            <img src="@image.PreviewUrl" alt="@image.FileName" />
+                            <button type="button" class="photo-remove" @onclick="() => RemoveNew(image)" aria-label="Hapus foto">✕</button>
+                        </div>
+                    }
+
+                    @if (TotalPhotos < MaxPhotos)
+                    {
+                        <label class="photo-add">
+                            <InputFile @key="inputKey" OnChange="OnFilesSelected" multiple accept="@ImageFileHelper.AcceptAttribute" class="file-input-hidden" />
+                            <span>+ Add Photo</span>
+                        </label>
+                    }
+                </div>
+                <p class="form-hint">Minimal 1, maksimal 10 foto. Format .jpg, .jpeg, atau .png, maksimal 5MB per foto.</p>
+                @if (photoError != null)
+                {
+                    <div class="validation-message">@photoError</div>
+                }
+            </div>
+
+            <div class="form-group">
+                <label for="name">Product Name</label>
+                <InputText id="name" class="form-input" @bind-Value="model.Name" />
+                <ValidationMessage For="() => model.Name" />
+            </div>
+
+            <div class="form-group">
+                <label for="price">Price (IDR)</label>
+                <InputText id="price" class="form-input" inputmode="numeric" placeholder="Contoh: 2500000" @bind-Value="model.Price" />
+                <ValidationMessage For="() => model.Price" />
+            </div>
+
+            <div class="form-group">
+                <label for="description">Description</label>
+                <InputTextArea id="description" class="form-input" rows="6" maxlength="2000" @bind-Value="model.Description" />
+                <ValidationMessage For="() => model.Description" />
+            </div>
+
+            <div class="form-actions">
+                <a href="/products/@Id" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                    @(isSaving ? "Menyimpan..." : "Save Changes")
+                </button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private const int MaxPhotos = 10;
+    private const long MaxPhotoBytes = 5 * 1024 * 1024;
+
+    private ProductFormModel model = new();
+    private EditContext? editContext;
+    private List<ProductImageResponse> existingImages = new();
+    private List<SelectedImage> newImages = new();
+    private string? photoError;
+    private bool loading = true;
+    private bool notFound;
+    private bool isSaving;
+    private int inputKey;
+
+    private int TotalPhotos => existingImages.Count + newImages.Count;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<ProductDetailResponse>($"api/v1/products/{Id}");
+
+        if (result.StatusCode != 200 || result.Data == null)
+        {
+            notFound = true;
+            loading = false;
+            return;
+        }
+
+        if (!result.Data.IsOwner)
+        {
+            Toast.Error("Anda tidak memiliki izin untuk mengubah produk ini");
+            Nav.NavigateTo($"/products/{Id}");
+            return;
+        }
+
+        model = new ProductFormModel
+        {
+            Name = result.Data.Name,
+            Price = result.Data.Price.ToString("0", CultureInfo.InvariantCulture),
+            Description = result.Data.Description
+        };
+        editContext = new EditContext(model);
+        existingImages = result.Data.Images.ToList();
+        loading = false;
+    }
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        photoError = null;
+
+        foreach (var file in e.GetMultipleFiles(100))
+        {
+            if (TotalPhotos >= MaxPhotos)
+            {
+                photoError = "Foto maksimal 10";
+                break;
+            }
+
+            if (!ImageFileHelper.IsAllowed(file))
+            {
+                photoError = "Format foto hanya .jpg, .jpeg, atau .png";
+                continue;
+            }
+
+            if (file.Size > MaxPhotoBytes)
+            {
+                photoError = "Ukuran setiap foto maksimal 5MB";
+                continue;
+            }
+
+            newImages.Add(await ImageFileHelper.ReadAsync(file, MaxPhotoBytes));
+        }
+
+        inputKey++;
+    }
+
+    private void RemoveExisting(ProductImageResponse image)
+    {
+        existingImages.Remove(image);
+        photoError = null;
+    }
+
+    private void RemoveNew(SelectedImage image)
+    {
+        newImages.Remove(image);
+        photoError = null;
+    }
+
+    private bool ValidatePhotos()
+    {
+        if (TotalPhotos < 1)
+        {
+            photoError = "Foto minimal 1";
+            return false;
+        }
+
+        if (TotalPhotos > MaxPhotos)
+        {
+            photoError = "Foto maksimal 10";
+            return false;
+        }
+
+        photoError = null;
+        return true;
+    }
+
+    private async Task HandleSubmit()
+    {
+        var formValid = editContext!.Validate();
+        var photosValid = ValidatePhotos();
+        if (!formValid || !photosValid)
+        {
+            return;
+        }
+
+        isSaving = true;
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(model.Name.Trim()), "Name");
+        form.Add(new StringContent(model.Price.Trim()), "Price");
+        form.Add(new StringContent(model.Description.Trim()), "Description");
+        foreach (var image in existingImages)
+        {
+            form.Add(new StringContent(image.Id.ToString()), "KeepImageIds");
+        }
+        foreach (var image in newImages)
+        {
+            form.Add(ImageFileHelper.ToContent(image), "NewImages", image.FileName);
+        }
+
+        var result = await Api.SendFormAsync<ProductDetailResponse>(HttpMethod.Put, $"api/v1/products/{Id}", form);
+        isSaving = false;
+
+        if (result.StatusCode == 200)
+        {
+            Toast.Success("Perubahan produk berhasil disimpan");
+            Nav.NavigateTo($"/products/{Id}");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result, isUpload: newImages.Count > 0));
+    }
+}

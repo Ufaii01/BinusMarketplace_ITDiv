@@ -1,0 +1,171 @@
+@page "/products/create"
+@inject ApiClient Api
+@inject ToastService Toast
+@inject NavigationManager Nav
+
+<PageTitle>Create Listing | Binus Marketplace</PageTitle>
+
+<a href="/" class="back-link">← Kembali</a>
+
+<div class="form-card">
+    <h1 class="page-title">Create New Listing</h1>
+
+    <EditForm EditContext="editContext" OnSubmit="HandleSubmit">
+        <DataAnnotationsValidator />
+
+        <div class="form-group">
+            <label>Photos</label>
+            <div class="photo-grid">
+                @foreach (var image in images)
+                {
+                    <div class="photo-tile" @key="image.Id">
+                        <img src="@image.PreviewUrl" alt="@image.FileName" />
+                        <button type="button" class="photo-remove" @onclick="() => RemoveImage(image)" aria-label="Hapus foto">✕</button>
+                    </div>
+                }
+
+                @if (images.Count < MaxPhotos)
+                {
+                    <label class="photo-add">
+                        <InputFile @key="inputKey" OnChange="OnFilesSelected" multiple accept="@ImageFileHelper.AcceptAttribute" class="file-input-hidden" />
+                        <span>+ Add Photo</span>
+                    </label>
+                }
+            </div>
+            <p class="form-hint">Minimal 1, maksimal 10 foto. Format .jpg, .jpeg, atau .png, maksimal 5MB per foto.</p>
+            @if (photoError != null)
+            {
+                <div class="validation-message">@photoError</div>
+            }
+        </div>
+
+        <div class="form-group">
+            <label for="name">Product Name</label>
+            <InputText id="name" class="form-input" @bind-Value="model.Name" />
+            <ValidationMessage For="() => model.Name" />
+        </div>
+
+        <div class="form-group">
+            <label for="price">Price (IDR)</label>
+            <InputText id="price" class="form-input" inputmode="numeric" placeholder="Contoh: 2500000" @bind-Value="model.Price" />
+            <ValidationMessage For="() => model.Price" />
+        </div>
+
+        <div class="form-group">
+            <label for="description">Description</label>
+            <InputTextArea id="description" class="form-input" rows="6" maxlength="2000" @bind-Value="model.Description" />
+            <ValidationMessage For="() => model.Description" />
+        </div>
+
+        <div class="form-actions">
+            <a href="/" class="btn btn-outline">Cancel</a>
+            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                @(isSaving ? "Mengunggah..." : "Create Listing")
+            </button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private const int MaxPhotos = 10;
+    private const long MaxPhotoBytes = 5 * 1024 * 1024;
+
+    private ProductFormModel model = new();
+    private EditContext editContext = default!;
+    private List<SelectedImage> images = new();
+    private string? photoError;
+    private bool isSaving;
+    private int inputKey;
+
+    protected override void OnInitialized()
+    {
+        editContext = new EditContext(model);
+    }
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        photoError = null;
+
+        foreach (var file in e.GetMultipleFiles(100))
+        {
+            if (images.Count >= MaxPhotos)
+            {
+                photoError = "Foto maksimal 10";
+                break;
+            }
+
+            if (!ImageFileHelper.IsAllowed(file))
+            {
+                photoError = "Format foto hanya .jpg, .jpeg, atau .png";
+                continue;
+            }
+
+            if (file.Size > MaxPhotoBytes)
+            {
+                photoError = "Ukuran setiap foto maksimal 5MB";
+                continue;
+            }
+
+            images.Add(await ImageFileHelper.ReadAsync(file, MaxPhotoBytes));
+        }
+
+        inputKey++;
+    }
+
+    private void RemoveImage(SelectedImage image)
+    {
+        images.Remove(image);
+        photoError = null;
+    }
+
+    private bool ValidatePhotos()
+    {
+        if (images.Count < 1)
+        {
+            photoError = "Foto minimal 1";
+            return false;
+        }
+
+        if (images.Count > MaxPhotos)
+        {
+            photoError = "Foto maksimal 10";
+            return false;
+        }
+
+        photoError = null;
+        return true;
+    }
+
+    private async Task HandleSubmit()
+    {
+        var formValid = editContext.Validate();
+        var photosValid = ValidatePhotos();
+        if (!formValid || !photosValid)
+        {
+            return;
+        }
+
+        isSaving = true;
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(model.Name.Trim()), "Name");
+        form.Add(new StringContent(model.Price.Trim()), "Price");
+        form.Add(new StringContent(model.Description.Trim()), "Description");
+        foreach (var image in images)
+        {
+            form.Add(ImageFileHelper.ToContent(image), "Images", image.FileName);
+        }
+
+        var result = await Api.SendFormAsync<ProductDetailResponse>(HttpMethod.Post, "api/v1/products", form);
+        isSaving = false;
+
+        if (result.StatusCode == 201 && result.Data != null)
+        {
+            Toast.Success("Produk berhasil ditambahkan");
+            Nav.NavigateTo($"/products/{result.Data.Id}");
+            return;
+        }
+
+        Toast.Error(ApiClient.ErrorMessage(result, isUpload: true));
+    }
+}

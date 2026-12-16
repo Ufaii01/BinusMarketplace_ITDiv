@@ -1,4 +1,4 @@
-﻿namespace BinusMarketplace.WebClient.Models;
+namespace BinusMarketplace.WebClient.Models;
 
 public class NotificationResponse
 {

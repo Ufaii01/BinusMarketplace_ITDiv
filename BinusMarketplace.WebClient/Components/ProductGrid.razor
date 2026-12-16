@@ -1,0 +1,30 @@
+@if (Loading && Items == null)
+{
+    <p class="page-status">Memuat produk...</p>
+}
+else if (Items == null || Items.Count == 0)
+{
+    <div class="empty-state">
+        <p>@EmptyText</p>
+    </div>
+}
+else
+{
+    <div class="product-grid @(Loading ? "is-loading" : "")">
+        @foreach (var product in Items)
+        {
+            <ProductCard Product="product" @key="product.Id" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public List<ProductCardResponse>? Items { get; set; }
+
+    [Parameter]
+    public bool Loading { get; set; }
+
+    [Parameter]
+    public string EmptyText { get; set; } = "Belum ada produk";
+}

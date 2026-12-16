@@ -1,0 +1,22 @@
+@inject ApiClient Api
+
+<a href="/products/@Product.Id" class="product-card">
+    <div class="product-card-image">
+        <img src="@(Api.GetImageUrl(Product.ThumbnailUrl) ?? "images/product-placeholder.svg")"
+             alt="@Product.Name"
+             onerror="this.onerror=null;this.src='images/product-placeholder.svg';" />
+        @if (Product.IsSold)
+        {
+            <span class="sold-badge">SOLD</span>
+        }
+    </div>
+    <div class="product-card-body">
+        <h3 class="product-card-name" title="@Product.Name">@Product.Name</h3>
+        <p class="product-card-price">@Formatter.Rupiah(Product.Price)</p>
+    </div>
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProductCardResponse Product { get; set; } = default!;
+}
